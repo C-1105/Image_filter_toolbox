@@ -247,7 +247,7 @@ def main():
         """,
         unsafe_allow_html=True,
     )
-    st.markdown("#### 🎨 影像色彩、自訂卷積與頻域/水印置亂整合平台")
+    st.markdown("#### 🎨 影像濾鏡工具箱")
 
     source = uploaded or find_sample()
     if source is None:
