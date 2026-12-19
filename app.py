@@ -4,6 +4,7 @@
 功能：亮度/對比、RGB、YUV、HSV 遮罩、卷積濾波器(含自訂 3x3~7x7)、
       8x8 DCT 頻域轉換、Arnold 圖像置亂。
 """
+import io
 from pathlib import Path
 
 import cv2
@@ -170,6 +171,12 @@ def reset_prefs():
         st.session_state[key] = val
 
 
+def to_png_bytes(arr):
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def load_image(source, max_side):
     pil = Image.open(source).convert("RGB")
     if max(pil.size) > max_side:
@@ -300,12 +307,18 @@ def main():
             c1, c2 = st.columns(2)
             c1.image(left_img, caption="前處理圖 (原圖)" if cap else None)
             c2.image(right_img, caption="處理後輸出影像" if cap else None)
+            c2.download_button("⬇️ 下載處理後圖片 (PNG)", to_png_bytes(right_img),
+                               file_name="result.png", mime="image/png", key="dl_result")
         else:
             mid_caption = "DCT 係數 (log 尺度)" if mode == "dct" else "Arnold 置亂圖"
             c1, c2, c3 = st.columns(3)
             c1.image(left_img, caption="前處理圖" if cap else None)
             c2.image(mid, caption=mid_caption if cap else None)
             c3.image(right_img, caption="最終還原結果" if cap else None)
+            c2.download_button("⬇️ 下載中間圖 (PNG)", to_png_bytes(mid),
+                               file_name=f"{mode}_middle.png", mime="image/png", key="dl_mid")
+            c3.download_button("⬇️ 下載還原結果 (PNG)", to_png_bytes(right_img),
+                               file_name=f"{mode}_restored.png", mime="image/png", key="dl_result")
 
 
 if __name__ == "__main__":
