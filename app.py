@@ -195,19 +195,19 @@ def main():
         uploaded = st.file_uploader("上傳圖片", type=["png", "jpg", "jpeg", "bmp", "webp"])
         max_side = st.slider("圖片最大邊長 (超過會縮小，加快處理)", 128, 1600, 512, 32)
 
-        st.header("⚙️ 偏好設定")
-        st.radio("文字大小", list(FONT_PX.keys()), horizontal=True, key="pref_font")
-        st.slider("結果圖最大高度 (畫面 %)", 20, 70, key="pref_img_h", step=2)
-        st.radio("版面密度", ["緊湊", "標準"], horizontal=True, key="pref_density")
-        st.checkbox("顯示圖片說明文字", key="pref_captions")
-        st.button("重設為預設值", on_click=reset_prefs)
+        with st.expander("⚙️ 偏好設定", expanded=False):
+            st.selectbox("文字大小", list(FONT_PX.keys()), key="pref_font")
+            st.slider("結果圖最大高度 (畫面 %)", 20, 70, key="pref_img_h", step=2)
+            st.selectbox("版面密度", ["緊湊", "標準"], key="pref_density")
+            st.checkbox("顯示圖片說明文字", key="pref_captions")
+            st.button("重設為預設值", on_click=reset_prefs)
 
     compact = st.session_state["pref_density"] == "緊湊"
     st.markdown(
         f"""
         <style>
         html {{font-size: {FONT_PX[st.session_state["pref_font"]]}px;}}
-        .block-container {{padding-top: {"2.5rem" if compact else "4rem"}; padding-bottom: {"0.5rem" if compact else "3rem"};}}
+        .block-container {{padding-top: {"4rem" if compact else "5rem"}; padding-bottom: {"0.5rem" if compact else "3rem"};}}
         [data-testid="stImage"] img {{max-height: {st.session_state["pref_img_h"]}vh; width: auto !important; max-width: 100%; margin: 0 auto; display: block; object-fit: contain;}}
         [data-testid="stImage"] {{display: flex; justify-content: center;}}
         div[data-testid="stVerticalBlock"] {{gap: {"0.4rem" if compact else "1rem"};}}
