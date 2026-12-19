@@ -156,6 +156,20 @@ def process_image(input_img, p):
 # ---------------------------------------------------------------------------
 # 介面
 # ---------------------------------------------------------------------------
+PREF_DEFAULTS = {
+    "pref_font": "中",
+    "pref_img_h": 36,
+    "pref_density": "緊湊",
+    "pref_captions": True,
+}
+FONT_PX = {"小": 14, "中": 16, "大": 19}
+
+
+def reset_prefs():
+    for key, val in PREF_DEFAULTS.items():
+        st.session_state[key] = val
+
+
 def load_image(source, max_side):
     pil = Image.open(source).convert("RGB")
     if max(pil.size) > max_side:
@@ -173,12 +187,36 @@ def find_sample():
 
 def main():
     st.set_page_config(page_title="影像濾鏡工具箱", page_icon="🎨", layout="wide")
-    st.title("🎨 影像色彩、自訂卷積與頻域/水印置亂整合平台")
+    for key, val in PREF_DEFAULTS.items():
+        st.session_state.setdefault(key, val)
 
     with st.sidebar:
         st.header("輸入")
         uploaded = st.file_uploader("上傳圖片", type=["png", "jpg", "jpeg", "bmp", "webp"])
         max_side = st.slider("圖片最大邊長 (超過會縮小，加快處理)", 128, 1600, 512, 32)
+
+        st.header("⚙️ 偏好設定")
+        st.radio("文字大小", list(FONT_PX.keys()), horizontal=True, key="pref_font")
+        st.slider("結果圖最大高度 (畫面 %)", 20, 70, key="pref_img_h", step=2)
+        st.radio("版面密度", ["緊湊", "標準"], horizontal=True, key="pref_density")
+        st.checkbox("顯示圖片說明文字", key="pref_captions")
+        st.button("重設為預設值", on_click=reset_prefs)
+
+    compact = st.session_state["pref_density"] == "緊湊"
+    st.markdown(
+        f"""
+        <style>
+        html {{font-size: {FONT_PX[st.session_state["pref_font"]]}px;}}
+        .block-container {{padding-top: {"2.5rem" if compact else "4rem"}; padding-bottom: {"0.5rem" if compact else "3rem"};}}
+        [data-testid="stImage"] img {{max-height: {st.session_state["pref_img_h"]}vh; width: auto !important; max-width: 100%; margin: 0 auto; display: block; object-fit: contain;}}
+        [data-testid="stImage"] {{display: flex; justify-content: center;}}
+        div[data-testid="stVerticalBlock"] {{gap: {"0.4rem" if compact else "1rem"};}}
+        h4 {{margin: 0; padding: 0;}}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown("#### 🎨 影像色彩、自訂卷積與頻域/水印置亂整合平台")
 
     source = uploaded or find_sample()
     if source is None:
@@ -188,76 +226,86 @@ def main():
         st.caption("目前使用 assets/ 內的範例圖，可在左側上傳自己的圖片。")
     input_img = load_image(source, max_side)
 
-    # ---- 參數區 ----
-    st.subheader("參數控制與設定")
+    # 先留出「處理結果」的位置（在上方），參數收集完再填入
+    result_area = st.container()
+    st.divider()
+
+    # ---- 參數區（在下方，控制項盡量並排）----
     t_bc, t_rgb, t_yuv, t_hsv, t_ker, t_dct, t_arn = st.tabs(
         ["亮度與對比", "RGB 通道", "YUV 色彩空間", "HSV 遮罩", "卷積濾波器", "DCT 頻域", "Arnold 置亂"]
     )
     p = {}
     with t_bc:
-        p["brightness"] = st.slider("亮度 (Brightness)", -100, 100, 0, 1)
-        p["contrast"] = st.slider("對比 (Contrast %)", 0, 200, 100, 5)
+        c1, c2 = st.columns(2)
+        p["brightness"] = c1.slider("亮度 (Brightness)", -100, 100, 0, 1)
+        p["contrast"] = c2.slider("對比 (Contrast %)", 0, 200, 100, 5)
     with t_rgb:
-        p["r"] = st.slider("Red 通道強度 (%)", 0, 200, 100, 5)
-        p["g"] = st.slider("Green 通道強度 (%)", 0, 200, 100, 5)
-        p["b"] = st.slider("Blue 通道強度 (%)", 0, 200, 100, 5)
+        c1, c2, c3 = st.columns(3)
+        p["r"] = c1.slider("Red 通道強度 (%)", 0, 200, 100, 5)
+        p["g"] = c2.slider("Green 通道強度 (%)", 0, 200, 100, 5)
+        p["b"] = c3.slider("Blue 通道強度 (%)", 0, 200, 100, 5)
     with t_yuv:
-        p["y"] = st.slider("Y (亮度 %)", 0, 200, 100, 5)
-        p["u"] = st.slider("U (色度 U %)", 0, 200, 100, 5)
-        p["v"] = st.slider("V (色度 V %)", 0, 200, 100, 5)
+        c1, c2, c3 = st.columns(3)
+        p["y"] = c1.slider("Y (亮度 %)", 0, 200, 100, 5)
+        p["u"] = c2.slider("U (色度 U %)", 0, 200, 100, 5)
+        p["v"] = c3.slider("V (色度 V %)", 0, 200, 100, 5)
     with t_hsv:
         p["enable_mask"] = st.checkbox("啟用 HSV 遮罩", value=False)
-        p["h_min"], p["h_max"] = st.slider("H 範圍 (Hue)", 0, 180, (0, 180), 1)
-        p["s_min"], p["s_max"] = st.slider("S 範圍 (Saturation)", 0, 255, (0, 255), 1)
-        p["v_min"], p["v_max"] = st.slider("V 範圍 (Value)", 0, 255, (0, 255), 1)
+        c1, c2, c3 = st.columns(3)
+        p["h_min"], p["h_max"] = c1.slider("H 範圍 (Hue)", 0, 180, (0, 180), 1)
+        p["s_min"], p["s_max"] = c2.slider("S 範圍 (Saturation)", 0, 255, (0, 255), 1)
+        p["v_min"], p["v_max"] = c3.slider("V 範圍 (Value)", 0, 255, (0, 255), 1)
     with t_ker:
-        p["preset"] = st.selectbox(
+        left, right = st.columns([1, 2])
+        p["preset"] = left.selectbox(
             "選擇卷積濾波器 (Kernel Preset)", list(PRESET_KERNELS.keys()) + [CUSTOM_NAME]
         )
         p["custom_kernel"] = None
         if p["preset"] == CUSTOM_NAME:
-            size = int(st.selectbox("自訂核心大小", ["3x3", "5x5", "7x7"])[0])
-            st.markdown("#### 🛠️ 自訂卷積矩陣")
+            size = int(left.selectbox("自訂核心大小", ["3x3", "5x5", "7x7"])[0])
+            right.caption("🛠️ 自訂卷積矩陣（列 × 欄）")
             kernel = np.zeros((size, size), dtype=np.float32)
-            for r in range(size):
-                cols = st.columns(size)
-                for c in range(size):
-                    default = 1.0 if (r == size // 2 and c == size // 2) else 0.0
-                    kernel[r, c] = cols[c].number_input(
-                        f"k{r}{c}", -10.0, 10.0, default, 0.1, format="%.2f", key=f"k_{size}_{r}_{c}"
-                    )
+            with right:
+                for r in range(size):
+                    cols = st.columns(size)
+                    for c in range(size):
+                        default = 1.0 if (r == size // 2 and c == size // 2) else 0.0
+                        kernel[r, c] = cols[c].number_input(
+                            f"k{r}{c}", -10.0, 10.0, default, 0.1, format="%.2f",
+                            key=f"k_{size}_{r}_{c}", label_visibility="collapsed",
+                        )
             p["custom_kernel"] = kernel
     with t_dct:
         p["enable_dct"] = st.checkbox("啟用 8x8 DCT 轉換", value=False)
         st.caption("啟用時：左為裁成 8 的倍數的灰階圖，中為 DCT 係數圖，右為 IDCT 還原圖。")
     with t_arn:
         p["enable_arnold"] = st.checkbox("啟用 Arnold 水印置亂 (會裁成正方形)", value=False)
-        p["arnold_k"] = st.slider("參數 k (變換核心)", 1, 10, 1, 1)
-        p["arnold_r"] = st.slider("置亂變換次數 r", 1, 100, 15, 1)
+        c1, c2 = st.columns(2)
+        p["arnold_k"] = c1.slider("參數 k (變換核心)", 1, 10, 1, 1)
+        p["arnold_r"] = c2.slider("置亂變換次數 r", 1, 100, 15, 1)
         st.caption("啟用時：左為正方形原圖，中為置亂圖，右為利用週期逆變換還原的結果。")
 
-    if p["enable_dct"] and p["enable_arnold"]:
-        st.warning("DCT 與 Arnold 同時啟用時，只會顯示 DCT 結果。")
+    # ---- 處理與顯示（填入上方的結果區）----
+    with result_area:
+        if p["enable_dct"] and p["enable_arnold"]:
+            st.warning("DCT 與 Arnold 同時啟用時，只會顯示 DCT 結果。")
+        try:
+            left_img, mid, right_img, mode = process_image(input_img, p)
+        except ValueError as e:
+            st.error(str(e))
+            return
 
-    # ---- 處理與顯示 ----
-    try:
-        with st.spinner("處理中..."):
-            left, mid, right, mode = process_image(input_img, p)
-    except ValueError as e:
-        st.error(str(e))
-        return
-
-    st.subheader("處理結果")
-    if mode == "normal":
-        c1, c2 = st.columns(2)
-        c1.image(left, caption="前處理圖 (原圖)", use_container_width=True)
-        c2.image(right, caption="處理後輸出影像", use_container_width=True)
-    else:
-        mid_caption = "DCT 係數 (log 尺度)" if mode == "dct" else "Arnold 置亂圖"
-        c1, c2, c3 = st.columns(3)
-        c1.image(left, caption="前處理圖", use_container_width=True)
-        c2.image(mid, caption=mid_caption, use_container_width=True)
-        c3.image(right, caption="最終還原結果", use_container_width=True)
+        cap = st.session_state["pref_captions"]
+        if mode == "normal":
+            c1, c2 = st.columns(2)
+            c1.image(left_img, caption="前處理圖 (原圖)" if cap else None)
+            c2.image(right_img, caption="處理後輸出影像" if cap else None)
+        else:
+            mid_caption = "DCT 係數 (log 尺度)" if mode == "dct" else "Arnold 置亂圖"
+            c1, c2, c3 = st.columns(3)
+            c1.image(left_img, caption="前處理圖" if cap else None)
+            c2.image(mid, caption=mid_caption if cap else None)
+            c3.image(right_img, caption="最終還原結果" if cap else None)
 
 
 if __name__ == "__main__":
