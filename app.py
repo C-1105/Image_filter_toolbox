@@ -177,6 +177,30 @@ def to_png_bytes(arr):
     return buf.getvalue()
 
 
+PARAM_DEFAULTS = {
+    "p_brightness": 0, "p_contrast": 100,
+    "p_r": 100, "p_g": 100, "p_b": 100,
+    "p_y": 100, "p_u": 100, "p_v": 100,
+    "p_mask": False, "p_h": (0, 180), "p_s": (0, 255), "p_val": (0, 255),
+    "p_preset": "原圖 (Identity)", "p_size": "3x3",
+    "p_dct": False, "p_arnold": False, "p_k": 1, "p_iter": 15,
+}
+
+
+def param_defaults():
+    d = dict(PARAM_DEFAULTS)
+    for size in (3, 5, 7):  # 自訂矩陣：中心 1、其餘 0（等同原圖）
+        for r in range(size):
+            for c in range(size):
+                d[f"k_{size}_{r}_{c}"] = 1.0 if (r == size // 2 and c == size // 2) else 0.0
+    return d
+
+
+def reset_params():
+    for key, val in param_defaults().items():
+        st.session_state[key] = val
+
+
 def load_image(source, max_side):
     pil = Image.open(source).convert("RGB")
     if max(pil.size) > max_side:
@@ -194,7 +218,7 @@ def find_sample():
 
 def main():
     st.set_page_config(page_title="影像濾鏡工具箱", page_icon="🎨", layout="wide")
-    for key, val in PREF_DEFAULTS.items():
+    for key, val in {**PREF_DEFAULTS, **param_defaults()}.items():
         st.session_state.setdefault(key, val)
 
     with st.sidebar:
@@ -238,58 +262,58 @@ def main():
     st.divider()
 
     # ---- 參數區（在下方，控制項盡量並排）----
+    st.button("↩️ 重設參數為預設值", on_click=reset_params)
     t_bc, t_rgb, t_yuv, t_hsv, t_ker, t_dct, t_arn = st.tabs(
         ["亮度與對比", "RGB 通道", "YUV 色彩空間", "HSV 遮罩", "卷積濾波器", "DCT 頻域", "Arnold 置亂"]
     )
     p = {}
     with t_bc:
         c1, c2 = st.columns(2)
-        p["brightness"] = c1.slider("亮度 (Brightness)", -100, 100, 0, 1)
-        p["contrast"] = c2.slider("對比 (Contrast %)", 0, 200, 100, 5)
+        p["brightness"] = c1.slider("亮度 (Brightness)", -100, 100, step=1, key="p_brightness")
+        p["contrast"] = c2.slider("對比 (Contrast %)", 0, 200, step=5, key="p_contrast")
     with t_rgb:
         c1, c2, c3 = st.columns(3)
-        p["r"] = c1.slider("Red 通道強度 (%)", 0, 200, 100, 5)
-        p["g"] = c2.slider("Green 通道強度 (%)", 0, 200, 100, 5)
-        p["b"] = c3.slider("Blue 通道強度 (%)", 0, 200, 100, 5)
+        p["r"] = c1.slider("Red 通道強度 (%)", 0, 200, step=5, key="p_r")
+        p["g"] = c2.slider("Green 通道強度 (%)", 0, 200, step=5, key="p_g")
+        p["b"] = c3.slider("Blue 通道強度 (%)", 0, 200, step=5, key="p_b")
     with t_yuv:
         c1, c2, c3 = st.columns(3)
-        p["y"] = c1.slider("Y (亮度 %)", 0, 200, 100, 5)
-        p["u"] = c2.slider("U (色度 U %)", 0, 200, 100, 5)
-        p["v"] = c3.slider("V (色度 V %)", 0, 200, 100, 5)
+        p["y"] = c1.slider("Y (亮度 %)", 0, 200, step=5, key="p_y")
+        p["u"] = c2.slider("U (色度 U %)", 0, 200, step=5, key="p_u")
+        p["v"] = c3.slider("V (色度 V %)", 0, 200, step=5, key="p_v")
     with t_hsv:
-        p["enable_mask"] = st.checkbox("啟用 HSV 遮罩", value=False)
+        p["enable_mask"] = st.checkbox("啟用 HSV 遮罩", key="p_mask")
         c1, c2, c3 = st.columns(3)
-        p["h_min"], p["h_max"] = c1.slider("H 範圍 (Hue)", 0, 180, (0, 180), 1)
-        p["s_min"], p["s_max"] = c2.slider("S 範圍 (Saturation)", 0, 255, (0, 255), 1)
-        p["v_min"], p["v_max"] = c3.slider("V 範圍 (Value)", 0, 255, (0, 255), 1)
+        p["h_min"], p["h_max"] = c1.slider("H 範圍 (Hue)", 0, 180, step=1, key="p_h")
+        p["s_min"], p["s_max"] = c2.slider("S 範圍 (Saturation)", 0, 255, step=1, key="p_s")
+        p["v_min"], p["v_max"] = c3.slider("V 範圍 (Value)", 0, 255, step=1, key="p_val")
     with t_ker:
         left, right = st.columns([1, 2])
         p["preset"] = left.selectbox(
-            "選擇卷積濾波器 (Kernel Preset)", list(PRESET_KERNELS.keys()) + [CUSTOM_NAME]
+            "選擇卷積濾波器 (Kernel Preset)", list(PRESET_KERNELS.keys()) + [CUSTOM_NAME], key="p_preset"
         )
         p["custom_kernel"] = None
         if p["preset"] == CUSTOM_NAME:
-            size = int(left.selectbox("自訂核心大小", ["3x3", "5x5", "7x7"])[0])
+            size = int(left.selectbox("自訂核心大小", ["3x3", "5x5", "7x7"], key="p_size")[0])
             right.caption("🛠️ 自訂卷積矩陣（列 × 欄）")
             kernel = np.zeros((size, size), dtype=np.float32)
             with right:
                 for r in range(size):
                     cols = st.columns(size)
                     for c in range(size):
-                        default = 1.0 if (r == size // 2 and c == size // 2) else 0.0
                         kernel[r, c] = cols[c].number_input(
-                            f"k{r}{c}", -10.0, 10.0, default, 0.1, format="%.2f",
+                            f"k{r}{c}", -10.0, 10.0, step=0.1, format="%.2f",
                             key=f"k_{size}_{r}_{c}", label_visibility="collapsed",
                         )
             p["custom_kernel"] = kernel
     with t_dct:
-        p["enable_dct"] = st.checkbox("啟用 8x8 DCT 轉換", value=False)
+        p["enable_dct"] = st.checkbox("啟用 8x8 DCT 轉換", key="p_dct")
         st.caption("啟用時：左為裁成 8 的倍數的灰階圖，中為 DCT 係數圖，右為 IDCT 還原圖。")
     with t_arn:
-        p["enable_arnold"] = st.checkbox("啟用 Arnold 水印置亂 (會裁成正方形)", value=False)
+        p["enable_arnold"] = st.checkbox("啟用 Arnold 水印置亂 (會裁成正方形)", key="p_arnold")
         c1, c2 = st.columns(2)
-        p["arnold_k"] = c1.slider("參數 k (變換核心)", 1, 10, 1, 1)
-        p["arnold_r"] = c2.slider("置亂變換次數 r", 1, 100, 15, 1)
+        p["arnold_k"] = c1.slider("參數 k (變換核心)", 1, 10, step=1, key="p_k")
+        p["arnold_r"] = c2.slider("置亂變換次數 r", 1, 100, step=1, key="p_iter")
         st.caption("啟用時：左為正方形原圖，中為置亂圖，右為利用週期逆變換還原的結果。")
 
     # ---- 處理與顯示（填入上方的結果區）----
